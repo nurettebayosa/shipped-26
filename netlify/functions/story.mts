@@ -10,17 +10,25 @@ const MODEL = process.env.STORY_MODEL || "claude-haiku-5-5";
 const DAILY_CAP = Number(process.env.STORY_DAILY_CAP || 150);
 const PER_VISITOR = 6;
 
+// The reply should be one JSON object; tolerate code fences or a sentence around it.
+function firstJson(text: unknown) {
+  const t = String(text ?? "");
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("no JSON in reply");
+  return JSON.parse(t.slice(a, b + 1));
+}
+
 async function ask(text: string): Promise<{ raw: any; model: string }> {
   const ctrl = AbortSignal.timeout(20000);
   if (process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_BASE_URL !== "off") {
     const r = await fetch(`${process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"}/v1/messages`, {
       method: "POST", signal: ctrl,
       headers: { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: MODEL, max_tokens: 700, temperature: 0.9, messages: [{ role: "user", content: text }, { role: "assistant", content: "{" }] }),
+      body: JSON.stringify({ model: MODEL, max_tokens: 900, messages: [{ role: "user", content: text }] }),
     });
-    if (!r.ok) throw new Error(`model ${r.status}`);
+    if (!r.ok) throw new Error(`model ${r.status}: ${(await r.text()).slice(0, 200)}`);
     const j = await r.json();
-    return { raw: JSON.parse("{" + j.content?.[0]?.text), model: MODEL };
+    return { raw: firstJson(j.content?.find((c: any) => c.type === "text")?.text), model: MODEL };
   }
   if (process.env.OPENAI_API_KEY) {
     const model = process.env.OPENAI_STORY_MODEL || "gpt-5-mini";
@@ -29,10 +37,9 @@ async function ask(text: string): Promise<{ raw: any; model: string }> {
       headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
       body: JSON.stringify({ model, messages: [{ role: "user", content: text }], response_format: { type: "json_object" } }),
     });
-    if (!r.ok) throw new Error(`model ${r.status}`);
+    if (!r.ok) throw new Error(`model ${r.status}: ${(await r.text()).slice(0, 200)}`);
     const j = await r.json();
-    const c = String(j.choices?.[0]?.message?.content ?? "").replace(/^```(json)?|```$/g, "");
-    return { raw: JSON.parse(c), model };
+    return { raw: firstJson(j.choices?.[0]?.message?.content), model };
   }
   throw new Error("no model configured");
 }
