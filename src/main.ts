@@ -79,7 +79,7 @@ function landing(error?: string) {
   });
   document.getElementById("sample")!.addEventListener("click", e => { e.preventDefault(); history.pushState(null, "", "/sample"); runSample(); });
   fetch("/api/pulse").then(r => (r.ok ? r.json() : null)).then(p => {
-    if (!p || !p.builders) return;
+    if (!p || p.builders < 10) return; // a counter that reads "1 builder" looks empty; wait for a crowd
     const el = document.getElementById("pulse")!;
     el.textContent = `${fmt(p.builders)} ${plural(p.builders, "builder has", "builders have")} unwrapped ${fmt(p.deploys)} deploys so far.`;
     el.hidden = false;
