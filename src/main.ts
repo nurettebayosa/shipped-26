@@ -165,109 +165,117 @@ function empty(name: string) {
 
 /* ---------------- the story ---------------- */
 
-type Slide = { key: string; html: () => string; after?: (root: HTMLElement) => void };
+// Every slide is the same artboard with the same five zones, so nothing jumps between slides:
+// head (label + rule) / hero (the big thing) / caption / viz (chart, list, barcode) / foot (fine print).
+type Zones = { hero: string; caption?: string; viz?: string; foot?: string; extra?: string };
+type Slide = { key: string; title: string; zones: () => Zones; after?: (root: HTMLElement) => void };
+
+const hero = (big: string, unit: string, word = false) =>
+  `<div class="hero"><div class="big${word ? " word" : ""}">${big}</div><div class="unit">${unit}</div></div>`;
 
 function slides(y: Year): Slide[] {
   const { stats: s, story: st } = y;
   const line = (k: keyof Story["lines"]) => esc(fill(st.lines[k], y.pub));
-  const tracking = `S26-${String(s.deploys).padStart(4, "0")}-${MONTHS[peak(s.months)].toUpperCase()}`;
-  const head = (n: string) => `<header class="head"><div class="row"><span class="tiny">${n}</span><span class="tiny">${y.sample ? "Sample year" : esc(tracking)}</span></div><div class="rule"></div></header>`;
   const streakRange = (): [number, number] | undefined => {
     if (!s.streakEnd) return;
     const end = Math.round((new Date(s.streakEnd + "T00:00:00").getTime() - new Date(s.year, 0, 1).getTime()) / 864e5);
     return [end - s.longestStreak + 1, end];
   };
-  const list: Slide[] = [
-    { key: "cover", html: () => `${head("Your year")}
-        <h1 class="title">Shipped<br>'26</h1>
-        <div class="address"><b>To</b><span>${esc(y.firstName)}</span><b>Contents</b><span>${fmt(s.deploys)} ${plural(s.deploys, "deploy")}, ${fmt(s.agents.runs)} agent ${plural(s.agents.runs, "run")}</span></div>
-        <div class="grow"></div>
-        ${yearCodeSvg(s.daily)}
-        <p class="fine">That's your ${s.year}. Each bar is a day you shipped something, wider on busier days. Tap to unwrap it.</p>` },
-    { key: "volume", html: () => {
-        const parts = [["Production", s.production, "var(--ink)"], ["Deploy previews", s.previews, "var(--airmail)"], ["Branch deploys", s.branchDeploys, "var(--kraft-deep)"]] as const;
-        const total = Math.max(1, s.production + s.previews + s.branchDeploys);
-        return `${head("Volume")}
-        <div><div class="big">${fmt(s.deploys)}</div><div class="unit">${plural(s.deploys, "deploy")} in ${s.year}</div></div>
-        <p class="caption">${line("volume")}</p>
-        <div class="grow"></div>
-        <div class="split" aria-hidden="true">${parts.filter(p => p[1]).map(p => `<i style="flex:${p[1] / total};background:${p[2]}"></i>`).join("")}</div>
-        <div class="legend">${parts.map(p => `<i class="sw" style="background:${p[2]}"></i><span>${p[0]}</span><span class="n">${fmt(p[1])}</span>`).join("")}</div>`; } },
-    { key: "calendar", html: () => {
-        const top = peak(s.months), max = Math.max(1, ...s.months);
-        return `${head("Calendar")}
-        <div><div class="big word">${MONTHS_LONG[top]}</div><div class="unit">${fmt(s.months[top])} deploys, your busiest month</div></div>
-        <p class="caption">${line("calendar")}</p>
-        <div class="grow"></div>
-        <div class="bars" role="img" aria-label="Deploys per month">${s.months.map((v, i) => `<i class="${i === top ? "hi" : ""}" style="height:${(v / max) * 100}%"></i>`).join("")}</div>
-        <div class="axis tiny">${MONTHS.map(m => `<span>${m[0]}</span>`).join("")}</div>`; } },
-    { key: "clock", html: () => {
-        const h = peak(s.hours), max = Math.max(1, ...s.hours);
-        return `${head("Clock")}
-        <div><div class="big word">${hourLabel(h)}</div><div class="unit">your favourite hour to ship</div></div>
-        <p class="caption">${line("clock")}</p>
-        <div class="grow"></div>
-        <div class="bars" role="img" aria-label="Deploys by hour of day">${s.hours.map((v, i) => `<i class="${i === h ? "hi" : ""}" style="height:${(v / max) * 100}%"></i>`).join("")}</div>
-        <div class="axis tiny"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
-        <p class="fine">${pct(s.nightShare)} between midnight and 6 a.m. ${pct(s.weekendShare)} on weekends.</p>`; } },
-    { key: "streak", html: () => `${head("Streak")}
-        <div><div class="big">${fmt(s.longestStreak)}</div><div class="unit">${plural(s.longestStreak, "day")} in a row</div></div>
-        <p class="caption">${line("streak")}</p>
-        <div class="grow"></div>
-        ${yearCodeSvg(s.daily, streakRange())}
-        <p class="fine">You shipped on ${fmt(s.activeDays)} of ${s.daily.length} days.${s.busiestDay ? ` Busiest: ${new Date(s.busiestDay.date + "T00:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric" })}, ${fmt(s.busiestDay.count)} deploys.` : ""}</p>` },
-    { key: "rescues", html: () => `${head("Rescues")}
-        <div><div class="big">${fmt(s.rescues)}</div><div class="unit">broken ${plural(s.rescues, "build")} you brought back</div></div>
-        ${s.rescues ? `<span class="stamp landed">Fixed</span>` : `<span class="stamp landed">Never broke</span>`}
-        <p class="caption">${line("rescues")}</p>
-        <div class="grow"></div>
-        <p class="fine">${fmt(s.failed)} failed ${plural(s.failed, "deploy")} all year${s.rescueMedianMin !== null ? `. Median time to a green deploy: ${fmt(s.rescueMedianMin)} min` : ""}${s.medianBuildSec ? `. Median build: ${fmt(s.medianBuildSec)} s` : ""}.</p>` },
-    { key: "stack", html: () => `${head("Stack")}
-        <div><div class="big word">${esc(s.frameworks[0]?.name ?? "Plain files")}</div><div class="unit">ran most of your deploys</div></div>
-        <p class="caption">${line("stack")}</p>
-        <div class="grow"></div>
-        ${countList("Frameworks", s.frameworks)}
-        ${countList(y.sample || y.coverage ? "Most shipped projects" : "", s.topSites.filter(t => t.name))}` },
-    { key: "agents", html: () => {
-        const a = s.agents, tot = Math.max(1, a.sessions);
-        const colors = ["var(--ink)", "var(--airmail)", "var(--stamp)", "var(--kraft-deep)"];
-        return `${head("Agents")}
-        <div><div class="big">${fmt(a.runs)}</div><div class="unit">agent ${plural(a.runs, "run")} on Netlify</div></div>
-        <p class="caption">${line("agents")}</p>
-        <div class="grow"></div>
-        ${a.sessions ? `<div class="split" aria-hidden="true">${a.byAgent.map((x, i) => `<i style="flex:${x.count / tot};background:${colors[i % 4]}"></i>`).join("")}</div>
-        <div class="legend">${a.byAgent.map((x, i) => `<i class="sw" style="background:${colors[i % 4]}"></i><span>${esc(agentName(x.name))}</span><span class="n">${fmt(x.count)} ${plural(x.count, "session")}</span>`).join("")}</div>
-        <p class="fine">${fmt(a.merged)} of those runs were merged. ${a.tokens ? `${a.tokens >= 1e6 ? (a.tokens / 1e6).toFixed(1) + " million" : fmt(Math.round(a.tokens / 1000)) + " thousand"} tokens between them.` : ""}</p>` :
-        `<p class="fine">Agent Runners can build a feature from a prompt and hand you a deploy preview. Your ${s.year + 1} label has room.</p>`}`; } },
-    { key: "persona", html: () => `${head("Verdict")}
-        <span class="stamp landed">Inspected</span>
-        <div class="big word">${esc(st.persona.title)}</div>
-        <p class="caption">${esc(fill(st.persona.line, y.pub))}</p>
-        <div class="grow"></div>
-        <div class="rule thin"></div>
-        <p class="caption">${line("forecast")}</p>
-        <p class="tiny">${st.by === "template" ? "Captions: hand-written templates" : `Captions: written by ${esc(st.by)} through Netlify AI Gateway. Numbers: counted by this page.`}</p>` },
-    { key: "pulse", html: () => {
+  const bars = (xs: number[], top: number, label: string, axis: string) => {
+    const max = Math.max(1, ...xs);
+    return `<div class="bars" role="img" aria-label="${label}">${xs.map((v, i) => `<i class="${i === top ? "hi" : ""}" style="height:${Math.max(2, (v / max) * 100)}%"></i>`).join("")}</div><div class="axis tiny">${axis}</div>`;
+  };
+  const legend = (rows: [string, string, string][]) =>
+    `<div class="legend">${rows.map(([c, k, v]) => `<i class="sw" style="background:${c}"></i><span>${k}</span><span class="n">${v}</span>`).join("")}</div>`;
+  const split = (parts: [number, string][]) => {
+    const total = Math.max(1, parts.reduce((a, p) => a + p[0], 0));
+    return `<div class="split" aria-hidden="true">${parts.filter(p => p[0]).map(p => `<i style="flex:${p[0] / total};background:${p[1]}"></i>`).join("")}</div>`;
+  };
+  const AG = ["var(--ink)", "var(--airmail)", "var(--stamp)", "var(--kraft-deep)"];
+
+  return [
+    { key: "cover", title: "Your year", zones: () => ({
+        hero: `<h1 class="title">Shipped<br>'26</h1>`,
+        caption: `<div class="address"><b>To</b><span>${esc(y.firstName)}</span><b>Contents</b><span>${fmt(s.deploys)} ${plural(s.deploys, "deploy")}, ${fmt(s.agents.runs)} agent ${plural(s.agents.runs, "run")}</span></div>`,
+        viz: yearCodeSvg(s.daily),
+        foot: `Each bar is a day in ${s.year} you shipped something, wider on busier days. Tap to unwrap.` }) },
+    { key: "volume", title: "Volume", zones: () => ({
+        hero: hero(fmt(s.deploys), `${plural(s.deploys, "deploy")} in ${s.year}`),
+        caption: line("volume"),
+        viz: split([[s.production, "var(--ink)"], [s.previews, "var(--airmail)"], [s.branchDeploys, "var(--kraft-deep)"]]) +
+          legend([["var(--ink)", "Production", fmt(s.production)], ["var(--airmail)", "Deploy previews", fmt(s.previews)], ["var(--kraft-deep)", "Branch deploys", fmt(s.branchDeploys)]]) }) },
+    { key: "calendar", title: "Calendar", zones: () => {
+        const top = peak(s.months);
+        return { hero: hero(MONTHS_LONG[top], `${fmt(s.months[top])} deploys, your busiest month`, true), caption: line("calendar"),
+          viz: bars(s.months, top, "Deploys per month", MONTHS.map(m => `<span>${m[0]}</span>`).join("")) }; } },
+    { key: "clock", title: "Clock", zones: () => {
+        const h = peak(s.hours);
+        return { hero: hero(hourLabel(h), "your favourite hour to ship", true), caption: line("clock"),
+          viz: bars(s.hours, h, "Deploys by hour of day", "<span>00</span><span>06</span><span>12</span><span>18</span><span>23</span>"),
+          foot: `${pct(s.nightShare)} of deploys between midnight and 6 a.m. ${pct(s.weekendShare)} on weekends.` }; } },
+    { key: "streak", title: "Streak", zones: () => ({
+        hero: hero(fmt(s.longestStreak), `${plural(s.longestStreak, "day")} in a row`), caption: line("streak"),
+        viz: yearCodeSvg(s.daily, streakRange()),
+        foot: `You shipped on ${fmt(s.activeDays)} of ${s.daily.length} days.${s.busiestDay ? ` Busiest: ${new Date(s.busiestDay.date + "T00:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric" })}, ${fmt(s.busiestDay.count)} deploys.` : ""}` }) },
+    { key: "rescues", title: "Rescues", zones: () => ({
+        hero: hero(fmt(s.rescues), `broken ${plural(s.rescues, "build")} you brought back`), caption: line("rescues"),
+        viz: `<span class="stamp landed big-stamp">${s.rescues ? "Fixed" : "Never broke"}</span>`,
+        foot: `${fmt(s.failed)} failed ${plural(s.failed, "deploy")} all year${s.rescueMedianMin !== null ? `. Median time to a green deploy: ${fmt(s.rescueMedianMin)} min` : ""}${s.medianBuildSec ? `. Median build: ${fmt(s.medianBuildSec)} s` : ""}.` }) },
+    { key: "stack", title: "Stack", zones: () => {
+        const top = s.topSites.filter(t => t.name)[0];
+        return { hero: hero(esc(s.frameworks[0]?.name ?? "Plain files"), "ran most of your deploys", true), caption: line("stack"),
+          viz: countList(s.frameworks.slice(0, 3)),
+          foot: top ? `Most shipped project: ${esc(top.name)}, ${fmt(top.count)} deploys.` : "" }; } },
+    { key: "agents", title: "Agents", zones: () => {
+        const a = s.agents;
+        if (!a.sessions) return { hero: hero(fmt(a.runs), `agent ${plural(a.runs, "run")} on Netlify`), caption: line("agents"),
+          foot: `Agent Runners can build a feature from a prompt and hand you a deploy preview. Your ${s.year + 1} label has room.` };
+        const tokens = a.tokens >= 1e6 ? `${(a.tokens / 1e6).toFixed(1)} million` : `${fmt(Math.round(a.tokens / 1000))} thousand`;
+        return { hero: hero(fmt(a.runs), `agent ${plural(a.runs, "run")} on Netlify`), caption: line("agents"),
+          viz: split(a.byAgent.map((x, i) => [x.count, AG[i % 4]] as [number, string])) + legend(a.byAgent.map((x, i) => [AG[i % 4], esc(agentName(x.name)), `${fmt(x.count)} ${plural(x.count, "session")}`])),
+          foot: `${fmt(a.merged)} of those runs were merged.${a.tokens ? ` ${tokens} tokens between them.` : ""}` }; } },
+    { key: "persona", title: "Verdict", zones: () => ({
+        hero: `<div class="hero"><span class="stamp landed small">Inspected</span><div class="big persona">${esc(st.persona.title)}</div></div>`,
+        caption: esc(fill(st.persona.line, y.pub)),
+        viz: `<div class="forecast"><span class="tiny">Forecast for ${s.year + 1}</span><p>${line("forecast").replace(/^Forecast for \d+:\s*/i, "").replace(/^./, c => c.toUpperCase())}</p></div>`,
+        foot: st.by === "template" ? "Captions: hand-written. Numbers: counted by this page." : `Captions: ${esc(st.by)} through Netlify AI Gateway. Numbers: counted by this page.` }) },
+    { key: "pulse", title: "You and everyone", zones: () => {
         const p = y.pulse;
-        if (y.sample) return `${head("You and everyone")}
-          <div class="big word">Your turn.</div>
-          <p class="caption">This was Robin's year, and Robin doesn't exist. Sign in with Netlify to print your own label and see where you land among everyone who unwrapped theirs.</p>
-          <div class="grow"></div>${CLIENT_ID ? `<button class="btn" id="signin2">Sign in with Netlify</button>` : ""}`;
-        if (!p || p.shippedMoreThan === null) return `${head("You and everyone")}
-          <div class="big word">First in line.</div>
-          <p class="caption">You're one of the first ${p ? fmt(p.builders) : ""} builders to unwrap ${s.year}. The comparison fills in as more people print their labels.</p>`;
-        return `${head("You and everyone")}
-          <div><div class="big">${pct(p.shippedMoreThan)}</div><div class="unit">of builders who unwrapped shipped less than you</div></div>
-          <p class="caption">${fmt(p.builders)} builders have printed their ${s.year} so far. ${fmt(p.agentFolk)} of them shipped with agents.</p>`; },
+        if (y.sample) return { hero: hero("Your turn.", "this was a sample year", true),
+          caption: "This was Robin's year, and Robin doesn't exist. Sign in with Netlify to print your own label and see where you land among everyone who unwrapped theirs.",
+          viz: CLIENT_ID ? `<button class="btn" id="signin2">Sign in with Netlify</button>` : "" };
+        if (!p || p.shippedMoreThan === null) return { hero: hero("First in line.", "the comparison fills in as people unwrap", true),
+          caption: `You're one of the first ${p ? fmt(p.builders) + " " : ""}builders to print their ${s.year}. Come back later to see where you land.` };
+        return { hero: hero(pct(p.shippedMoreThan), "of builders who unwrapped shipped less than you"),
+          caption: `${fmt(p.builders)} builders have printed their ${s.year} so far. ${fmt(p.agentFolk)} of them shipped with agents.` }; },
       after: root => root.querySelector("#signin2")?.addEventListener("click", () => { history.pushState(null, "", "/"); landing(); document.getElementById("signin")?.click(); }) },
-    { key: "share", html: () => shareHtml(y), after: root => wireShare(root, y) },
+    { key: "share", title: "Your label", zones: () => ({
+        hero: `<div class="hero"><div class="unit">${esc(y.firstName)} shipped</div><div class="big">${fmt(s.deploys)}</div><div class="unit">${plural(s.deploys, "deploy")} in ${s.year}</div></div>`,
+        caption: esc(fill(st.persona.line, y.pub)),
+        viz: `<span class="stamp small">${esc(st.persona.title)}</span>` + legend([["var(--ink)", "Longest streak", `${fmt(s.longestStreak)} ${plural(s.longestStreak, "day")}`], ["var(--stamp)", "Rescues", fmt(s.rescues)], ["var(--airmail)", "Agent runs", fmt(s.agents.runs)]]) + yearCodeSvg(s.daily),
+        foot: `<span class="share-foot">${y.sample ? "" : `<label class="toggle"><input type="checkbox" id="names"> Show my project names on the shared link</label>`}<span class="status" id="shareout" role="status">Create a link to share this label, or save it as an image.</span></span>`,
+        extra: `<div class="airmail" aria-hidden="true"></div>` }) },
   ];
-  return list;
 }
 
-function countList(title: string, items: Count[]) {
-  if (!title || !items.length) return "";
-  return `<div class="list"><span class="tiny">${esc(title)}</span>${items.map(i => `<div class="item"><span>${esc(i.name)}</span><span>${fmt(i.count)}</span></div>`).join("")}</div>`;
+function countList(items: Count[]) {
+  if (!items.length) return "";
+  return `<div class="list">${items.map(i => `<div class="item"><span>${esc(i.name)}</span><span>${fmt(i.count)}</span></div>`).join("")}</div>`;
+}
+
+function labelHtml(y: Year, sl: Slide, n: number, total: number) {
+  const z = sl.zones();
+  const s = y.stats;
+  const tracking = `S26-${String(s.deploys).padStart(4, "0")}-${MONTHS[peak(s.months)].toUpperCase()}`;
+  const right = y.sample ? "Sample year" : esc(tracking);
+  return `<article class="label tall ${sl.key === "share" ? "share" : ""}" aria-roledescription="slide" aria-label="${n} of ${total}: ${esc(sl.title)}">
+      ${z.extra ?? ""}
+      <header class="head"><div class="row"><span class="tiny">${esc(sl.title)}</span><span class="tiny">${right}</span></div><div class="rule"></div></header>
+      ${z.hero}
+      <div class="caption">${z.caption ?? ""}</div>
+      <div class="viz">${z.viz ?? ""}</div>
+      <div class="fine">${z.foot ?? ""}</div>
+    </article>`;
 }
 
 function startStory(y: Year) {
@@ -277,30 +285,30 @@ function startStory(y: Year) {
     <section class="story">
       <div class="progress" aria-hidden="true">${all.map(() => "<i></i>").join("")}</div>
       <div class="stage"></div>
-      <div class="nav"><button class="btn ghost" id="back">Back</button><button class="btn" id="next">Next</button></div>
+      <div class="controls" id="controls"></div>
     </section>`;
   const stage = app.querySelector<HTMLElement>(".stage")!;
+  const controls = document.getElementById("controls")!;
   const bars = [...app.querySelectorAll<HTMLElement>(".progress i")];
-  const back = document.getElementById("back") as HTMLButtonElement, next = document.getElementById("next") as HTMLButtonElement;
 
   const show = (n: number) => {
     i = Math.max(0, Math.min(all.length - 1, n));
-    const slide = all[i];
-    const last = i === all.length - 1;
-    stage.innerHTML = `
-      <article class="label tall enter" aria-roledescription="slide" aria-label="${i + 1} of ${all.length}">${slide.html()}</article>
-      ${last ? "" : `<button class="tap prev" aria-label="Previous"></button><button class="tap next" aria-label="Next"></button>`}`;
+    const slide = all[i], last = i === all.length - 1;
+    stage.innerHTML = labelHtml(y, slide, i + 1, all.length) +
+      (last ? "" : `<button class="tap prev" aria-label="Previous"></button><button class="tap next" aria-label="Next"></button>`);
+    stage.firstElementChild!.classList.add("enter");
     bars.forEach((b, k) => b.classList.toggle("on", k <= i));
-    back.disabled = i === 0;
-    next.textContent = last ? "Start over" : i === all.length - 2 ? "Make my label" : "Next";
+    controls.innerHTML = last ? shareControls() :
+      `<div class="nav"><button class="btn ghost" id="back" ${i === 0 ? "disabled" : ""}>Back</button><button class="btn" id="next">${i === all.length - 2 ? "Make my label" : "Next"}</button></div>`;
+    controls.querySelector("#back")?.addEventListener("click", () => show(i - 1));
+    controls.querySelector("#next")?.addEventListener("click", () => show(i + 1));
     stage.querySelector(".tap.prev")?.addEventListener("click", () => show(i - 1));
     stage.querySelector(".tap.next")?.addEventListener("click", () => show(i + 1));
     slide.after?.(stage);
+    if (last) wireShare(app, y);
   };
-  back.onclick = () => show(i - 1);
-  next.onclick = () => (i === all.length - 1 ? show(0) : show(i + 1));
   document.onkeydown = e => {
-    if ((e.target as HTMLElement).closest("input,textarea")) return;
+    if ((e.target as HTMLElement).closest("input,textarea,button")) return;
     if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); show(i + 1); }
     if (e.key === "ArrowLeft") show(i - 1);
   };
@@ -312,49 +320,32 @@ function startStory(y: Year) {
 
 /* ---------------- share ---------------- */
 
-function shareHtml(y: Year) {
-  const s = y.stats;
-  return `<div class="airmail" aria-hidden="true"></div>
-    <header class="head"><div class="row"><span class="tiny">Your label</span><span class="tiny">${y.sample ? "Sample year" : `${s.year}`}</span></div><div class="rule"></div></header>
-    <div><div class="unit">${esc(y.firstName)} shipped</div><div class="big">${fmt(s.deploys)}</div><div class="unit">${plural(s.deploys, "deploy")} in ${s.year}</div></div>
-    <div class="legend">
-      <i class="sw" style="background:var(--stamp)"></i><span>${esc(y.story.persona.title)}</span><span></span>
-      <i class="sw" style="background:var(--ink)"></i><span>Longest streak</span><span class="n">${fmt(s.longestStreak)} ${plural(s.longestStreak, "day")}</span>
-      <i class="sw" style="background:var(--ink)"></i><span>Rescues</span><span class="n">${fmt(s.rescues)}</span>
-      <i class="sw" style="background:var(--airmail)"></i><span>Agent runs</span><span class="n">${fmt(s.agents.runs)}</span>
-    </div>
-    ${yearCodeSvg(s.daily)}
-    <div class="grow"></div>
-    <label class="toggle"><input type="checkbox" id="names"> Show my project names on the shared link</label>
-    <div class="actions">
-      <button class="btn" id="mklink">Create share link</button>
-      <button class="btn ghost" id="png">Save as image</button>
-    </div>
-    <p class="fine" id="shareout" role="status"></p>`;
+function shareControls() {
+  return `<div class="nav three"><button class="btn ghost" id="back">Back</button><button class="btn" id="mklink">Create link</button><button class="btn ghost" id="png">Save image</button></div>`;
 }
 
 function wireShare(root: HTMLElement, y: Year) {
   const out = root.querySelector<HTMLElement>("#shareout")!;
-  const names = root.querySelector<HTMLInputElement>("#names")!;
-  if (y.sample) { names.closest("label")!.remove(); }
+  const names = root.querySelector<HTMLInputElement>("#names");
   root.querySelector("#png")!.addEventListener("click", async () => { out.textContent = "Drawing your label"; await saveImage(y); out.textContent = "Saved. Check your downloads."; });
   root.querySelector<HTMLButtonElement>("#mklink")!.addEventListener("click", async e => {
     const btn = e.currentTarget as HTMLButtonElement;
     btn.disabled = true; out.textContent = "Printing your link";
-    const stats = { ...y.pub, topSites: names.checked ? y.stats.topSites : y.pub.topSites };
+    const stats = { ...y.pub, topSites: names?.checked ? y.stats.topSites : y.pub.topSites };
     try {
       const r = await fetch("/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ stats, story: y.story, firstName: y.firstName, sample: y.sample }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
       const url = `${location.origin}/y/${j.id}`;
-      out.innerHTML = `Your link: <a href="${url}">${esc(url.replace(/^https?:\/\//, ""))}</a>`;
-      try { await navigator.clipboard.writeText(url); out.innerHTML += " (copied)"; } catch { /* clipboard blocked */ }
+      out.innerHTML = `<a href="${url}">${esc(url.replace(/^https?:\/\//, ""))}</a>`;
+      try { await navigator.clipboard.writeText(url); out.innerHTML += " copied"; } catch { /* clipboard blocked */ }
       if (navigator.share) navigator.share({ title: "Shipped '26", url }).catch(() => {});
     } catch (err) {
       out.textContent = (err as Error).message || "The link couldn't be saved. Try again.";
     } finally { btn.disabled = false; }
   });
 }
+
 
 /* ---------------- a shared label ---------------- */
 
@@ -370,7 +361,7 @@ async function showCard(id: string) {
     const s = stats;
     app.innerHTML = `
       <section class="landing">
-        <article class="label share tall">
+        <article class="label share card">
           <div class="airmail" aria-hidden="true"></div>
           <header class="head"><div class="row"><span class="tiny">${c.sample ? "Sample year" : `Shipped on Netlify in ${s.year}`}</span><span class="tiny">${esc(id.toUpperCase())}</span></div><div class="rule"></div></header>
           <div><div class="unit">${esc(y.firstName)} shipped</div><div class="big">${fmt(s.deploys)}</div><div class="unit">${plural(s.deploys, "deploy")} in ${s.year}</div></div>
@@ -383,8 +374,8 @@ async function showCard(id: string) {
             <i class="sw" style="background:var(--stamp)"></i><span>Rescues</span><span class="n">${fmt(s.rescues)}</span>
             <i class="sw" style="background:var(--airmail)"></i><span>Agent runs</span><span class="n">${fmt(s.agents.runs)}</span>
           </div>
-          ${countList("Most shipped projects", (s.topSites || []).filter((t: Count) => t.name))}
-          <div class="grow"></div>
+          ${countList((s.topSites || []).filter((t: Count) => t.name))}
+          
           ${yearCodeSvg(s.daily)}
           <div class="tiny">${code128Svg(`S26-${id.toUpperCase()}`, 30)}</div>
         </article>
