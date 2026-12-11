@@ -89,15 +89,27 @@ export const fill = (line: string, s: PublicStats) => {
 export function storyKey(s: PublicStats): string {
   const r = (n: number) => (n < 20 ? n : n < 200 ? Math.round(n / 10) * 10 : Math.round(n / 50) * 50);
   return JSON.stringify([
-    s.year, r(s.deploys), r(s.production), r(s.rescues), argmax(s.months), argmax(s.hours), r(s.longestStreak),
+    "v2", s.year, r(s.deploys), r(s.production), r(s.rescues), argmax(s.months), argmax(s.hours), r(s.longestStreak),
     Math.round(s.nightShare * 10), Math.round(s.weekendShare * 10), Math.round(s.fixShare * 10),
     s.frameworks[0]?.name ?? "", r(s.agents.runs), s.agents.byAgent[0]?.name ?? "",
   ]);
 }
 
+// What each placeholder means, so the model can't misread a median as a total.
+const MEANING: Record<string, string> = {
+  deploys: "all deploys this year", production: "deploys that went to production", previews: "deploy previews",
+  failed: "builds that failed", rescues: "failed builds followed by a green deploy of the same project within two days",
+  rescueMinutes: "median time from a failed build to the next green one (a typical fix, not a total)",
+  month: "busiest month", hour: "the hour of day with the most deploys", streak: "longest run of consecutive days with a deploy",
+  activeDays: "days with at least one deploy", sites: "projects deployed", framework: "most used framework",
+  nightShare: "share of deploys between midnight and 6 a.m.", weekendShare: "share of deploys on weekends",
+  fixShare: "share of commit messages that look like fixes", agentRuns: "Netlify agent runs started",
+  topAgent: "agent used most", merged: "agent runs whose changes were merged", year: "this year", nextYear: "next year",
+};
+
 export function prompt(s: PublicStats): string {
   const k = placeholders(s);
-  const facts = Object.entries(k).map(([a, b]) => `{${a}} = ${b}`).join("\n");
+  const facts = Object.entries(k).map(([a, b]) => `{${a}} = ${b}  (${MEANING[a] ?? a})`).join("\n");
   return `You write the captions for a developer's year-in-review of what they shipped on Netlify in ${s.year}.
 Voice: warm, dry, specific, a little funny. Plain words. Talk to them as "you". No hype, no exclamation marks, no emoji, no em dashes.
 
@@ -106,6 +118,8 @@ ${facts}
 Extra context (do not quote these numbers): deploy previews ${k.previews}, failed builds ${k.failed}, active days ${k.activeDays}, projects ${k.sites}.
 
 Rules:
+- Use only these facts. Do not invent habits, moods, drinks, people or events that are not in them.
+- Use each placeholder only for its meaning in brackets.
 - Never write a digit. When you need a number, write its {placeholder} exactly as listed.
 - Each line is one or two short sentences, at most 120 characters.
 - persona.title is 2 to 4 words, like a nickname earned from these facts ("The Night Shipper"). No placeholders in it.
