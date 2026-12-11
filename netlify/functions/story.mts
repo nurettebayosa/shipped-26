@@ -4,7 +4,7 @@
 import type { Config, Context } from "@netlify/functions";
 import { getDatabase } from "@netlify/database";
 import { body, checkStats, json, visitor } from "../lib/http";
-import { fallbackStory, mergeStory, prompt, storyKey, type Story } from "../../src/story";
+import { LINE_KEYS, fallbackStory, mergeStory, prompt, storyKey, type Story } from "../../src/story";
 
 const MODEL = process.env.STORY_MODEL || "claude-haiku-5-5";
 const DAILY_CAP = Number(process.env.STORY_DAILY_CAP || 150);
@@ -18,16 +18,23 @@ function firstJson(text: unknown) {
   return JSON.parse(t.slice(a, b + 1));
 }
 
+const str = { type: "string" };
+const obj = (keys: readonly string[]) => ({ type: "object", properties: Object.fromEntries(keys.map(k => [k, str])), required: [...keys], additionalProperties: false });
+// Structured output: the reply has to be exactly this shape.
+const SCHEMA = { type: "object", properties: { persona: obj(["title", "line"]), lines: obj(LINE_KEYS) }, required: ["persona", "lines"], additionalProperties: false };
+
 async function ask(text: string): Promise<{ raw: any; model: string }> {
   const ctrl = AbortSignal.timeout(20000);
   if (process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_BASE_URL !== "off") {
     const r = await fetch(`${process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"}/v1/messages`, {
       method: "POST", signal: ctrl,
       headers: { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: MODEL, max_tokens: 900, messages: [{ role: "user", content: text }] }),
+      // Short captions need little reasoning: low effort, and room for thinking plus the JSON.
+      body: JSON.stringify({ model: MODEL, max_tokens: 4000, output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } }, messages: [{ role: "user", content: text }] }),
     });
     if (!r.ok) throw new Error(`model ${r.status}: ${(await r.text()).slice(0, 200)}`);
     const j = await r.json();
+    if (j.stop_reason !== "end_turn") throw new Error(`stopped: ${j.stop_reason}`);
     return { raw: firstJson(j.content?.find((c: any) => c.type === "text")?.text), model: MODEL };
   }
   if (process.env.OPENAI_API_KEY) {
