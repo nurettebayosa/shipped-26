@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Shipped '26 uses your data</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script type="module" src="/src/privacy.ts"></script>
+</head>
+<body>
+<main id="app">
+<article class="label doc">
+  <header class="head"><div class="row"><span class="tiny">Shipped '26</span><span class="tiny">Privacy</span></div><div class="rule"></div></header>
+  <h1>How your data is used</h1>
+  <h2>Your Netlify sign-in</h2>
+  <p>When you sign in, Netlify gives this page a token. It stays in your browser tab's memory, is never sent to our server, and is gone when you close the tab. The page uses it only to read: your user profile, your projects, their deploys and your agent runs from 2026.</p>
+  <h2>What reaches our server</h2>
+  <ul>
+    <li><b>Totals, for the captions.</b> Counts like deploys per month and your longest streak are sent to an AI model through Netlify AI Gateway to write the captions. No project names, commit messages or user details are sent. Netlify AI Gateway does not store prompts or outputs.</li>
+    <li><b>Three numbers, for the comparison.</b> Your deploy count, agent run count and share of night deploys are stored under a one-way hash of your Netlify user id, so you are counted once. The hash can't be turned back into your id.</li>
+    <li><b>Your label, only if you share it.</b> "Create share link" stores the totals, the captions and your first name. Project names are included only if you switch them on.</li>
+    <li><b>A daily visitor code.</b> To keep the free AI budget fair, each caption request is logged with a code made from your IP address and today's date. It changes every day and can't be turned back into the address.</li>
+  </ul>
+  <h2>Removing a shared label</h2>
+  <p>Open an issue on the project's code repository with the link, and it will be deleted.</p>
+  <a class="btn ghost" href="/">Back to Shipped '26</a>
+</article>
+</main>
+</body>
+</html>

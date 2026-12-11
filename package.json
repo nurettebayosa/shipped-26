@@ -1,0 +1,24 @@
+{
+  "name": "shipped-26",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@netlify/functions": "^7.0.0",
+    "@netlify/vite-plugin": "^3.2.0",
+    "@types/node": "^26.6.12",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@netlify/database": "^2.0.4",
+    "openai": "^7.72.0"
+  }
+}
