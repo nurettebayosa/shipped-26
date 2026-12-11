@@ -18,7 +18,7 @@ export function placeholders(s: PublicStats): Record<string, string> {
   return {
     deploys: fmt(s.deploys), production: fmt(s.production), previews: fmt(s.previews), failed: fmt(s.failed),
     rescues: fmt(s.rescues), rescueMinutes: s.rescueMedianMin === null ? "a while" : `${fmt(s.rescueMedianMin)} minutes`,
-    month: MONTHS[argmax(s.months)], hour: hourName(argmax(s.hours)), streak: `${fmt(s.longestStreak)} days`,
+    month: MONTHS[argmax(s.months)], hour: hourName(argmax(s.hours)), streak: `${fmt(s.longestStreak)} ${s.longestStreak === 1 ? "day" : "days"}`,
     activeDays: fmt(s.activeDays), sites: fmt(s.sites), framework: s.frameworks[0]?.name ?? "plain files",
     nightShare: pct(s.nightShare), weekendShare: pct(s.weekendShare), fixShare: pct(s.fixShare),
     agentRuns: fmt(s.agents.runs), topAgent: agentName(s.agents.byAgent[0]?.name), merged: fmt(s.agents.merged),
@@ -42,14 +42,16 @@ export function fallbackStory(s: PublicStats): Story {
         rescuer ? "Things broke. You were the one who made them work again." : "You shipped on a rhythm, and the rhythm held.",
     },
     lines: {
-      volume: "Most of it went out as previews first. {production} made it all the way to production.",
+      volume: s.previews === 0 ? "No previews this year. Everything went straight to production." :
+        s.previews >= s.production ? "Most of it went out as previews first. {production} made it all the way to production." :
+        "Mostly straight to production, with a preview first when it mattered.",
       calendar: "Whatever you were building in {month}, it kept you busy.",
       clock: clockLine(argmax(s.hours)),
-      streak: "That is {streak} straight of something new going out the door.",
-      rescues: s.rescues ? "{rescues} builds broke, and each time you had it fixed in a median of {rescueMinutes}." : "Not one broken build stayed broken. Quietly impressive.",
+      streak: s.longestStreak < 2 ? "One good day at a time. The long streak can wait for {nextYear}." : "That is {streak} straight of something new going out the door.",
+      rescues: s.rescues ? "{rescues} builds broke, and each time you had it fixed in a median of {rescueMinutes}." : s.failed === 0 ? "Nothing broke this year, so nothing needed saving." : "{failed} builds broke, and none got a green deploy within two days.",
       stack: "You picked a stack and stuck with it. Your future self says thanks.",
       agents: s.agents.runs ? "{agentRuns} agent runs. {topAgent} did most of the typing." : "No agent runs yet. There is always {nextYear}.",
-      forecast: "Forecast for {nextYear}: fewer late nights, same number of deploys. Probably.",
+      forecast: night ? "Forecast for {nextYear}: fewer late nights, same number of deploys. Probably." : "Forecast for {nextYear}: more deploys, same sensible hours. Probably.",
     },
   };
 }

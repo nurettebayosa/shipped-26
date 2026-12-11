@@ -245,7 +245,7 @@ function slides(y: Year): Slide[] {
           caption: "This was Robin's year, and Robin doesn't exist. Sign in with Netlify to print your own label and see where you land among everyone who unwrapped theirs.",
           viz: CLIENT_ID ? `<button class="btn" id="signin2">Sign in with Netlify</button>` : "" };
         if (!p || p.shippedMoreThan === null) return { hero: hero("First in line.", "the comparison fills in as people unwrap", true),
-          caption: `You're one of the first ${p ? fmt(p.builders) + " " : ""}builders to print their ${s.year}. Come back later to see where you land.` };
+          caption: `${p && p.builders > 1 ? `You're one of the first ${fmt(p.builders)} builders` : "You're the first builder"} to print their ${s.year}. Come back later to see where you land.` };
         return { hero: hero(pct(p.shippedMoreThan), "of builders who unwrapped shipped less than you"),
           caption: `${fmt(p.builders)} builders have printed their ${s.year} so far. ${fmt(p.agentFolk)} of them shipped with agents.` }; },
       after: root => root.querySelector("#signin2")?.addEventListener("click", () => { history.pushState(null, "", "/"); landing(); document.getElementById("signin")?.click(); }) },
