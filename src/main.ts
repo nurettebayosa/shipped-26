@@ -103,7 +103,18 @@ function printer() {
   };
 }
 
-async function tellStory(pub: PublicStats): Promise<Story> {
+// The AI caption call takes 10 to 15 s, so the printer counts the seconds instead of looking stuck.
+async function tellStory(pub: PublicStats, print?: (line: string, key?: string) => void): Promise<Story> {
+  const t0 = Date.now();
+  const tick = print && setInterval(() => print(`Writing the captions (${Math.round((Date.now() - t0) / 1000)} s)`, "story"), 1000);
+  try {
+    return await askStory(pub);
+  } finally {
+    if (tick) clearInterval(tick);
+  }
+}
+
+async function askStory(pub: PublicStats): Promise<Story> {
   try {
     const r = await fetch("/api/story", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ stats: pub }), signal: AbortSignal.timeout(25000) });
     if (r.ok) return (await r.json()).story as Story;
@@ -120,7 +131,7 @@ async function runSample() {
   await new Promise(r => setTimeout(r, 500));
   print(`${fmt(stats.deploys)} deploys across ${stats.sites} projects`);
   print("Writing the captions", "story");
-  const story = await tellStory(pub);
+  const story = await tellStory(pub, print);
   print(story.by === "template" ? "Captions ready" : "Captions written by AI", "story");
   await new Promise(r => setTimeout(r, 350));
   startStory({ stats, pub, story, firstName: name, sample: true });
@@ -141,7 +152,7 @@ async function runReal(token: string) {
     print("Writing the captions", "story");
     const builder = await builderHash(data.me.id);
     const [story, pulse] = await Promise.all([
-      tellStory(pub),
+      tellStory(pub, print),
       fetch("/api/pulse", { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ builder, deploys: stats.deploys, agentRuns: stats.agents.runs, nightShare: stats.nightShare }) })
         .then(r => (r.ok ? r.json() : null)).catch(() => null),
